@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Consulta</title>
+<style>
+:root{--bg:#f5f5f2;--ink:#1d1d1b;--mut:#6b6b66;--line:#dcdcd5;--acc:#1f3a5f;--acc2:#e8eef6;--red:#a32020;--redbg:#fbeaea;--amb:#8a5a00;--ambbg:#fdf3dc;--grn:#1d6b3a;--grnbg:#e5f3ea}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%}
+header{background:var(--acc);color:#fff;padding:12px 14px;position:sticky;top:0;z-index:3}
+header b{font-size:17px}header small{display:block;opacity:.85;font-size:12px}
+#lock{max-width:420px;margin:12vh auto;padding:0 18px}
+#lock h1{font-size:20px;margin:0 0 6px}#lock p{color:var(--mut);margin:0 0 14px;font-size:14px}
+input[type=password],input[type=search],input[type=text]{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 14px;color:var(--ink)}
+button.p{background:var(--acc);color:#fff;border-color:var(--acc);width:100%;margin-top:10px}
+#err{color:var(--red);font-size:14px;margin-top:10px;min-height:20px}
+nav{display:flex;gap:4px;background:#fff;border-bottom:1px solid var(--line);padding:0 8px;overflow:auto;position:sticky;top:55px;z-index:2}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--mut);padding:11px 12px;white-space:nowrap}
+nav button.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:600}
+main{padding:12px;max-width:900px;margin:0 auto}
+.bar{display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.bar label{font-size:13px;color:var(--mut);display:flex;gap:6px;align-items:center;white-space:nowrap}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.card h4{margin:0 0 2px;font-size:15px}
+.mut{color:var(--mut)}.small{font-size:13px}
+.badge{display:inline-block;padding:1px 9px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.red{background:var(--redbg);color:var(--red)}.amb{background:var(--ambbg);color:var(--amb)}.grn{background:var(--grnbg);color:var(--grn)}.gry{background:#ececE6;color:var(--mut)}
+details summary{cursor:pointer;list-style:none}details summary::-webkit-details-marker{display:none}
+dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:8px 0 0;font-size:14px}dt{color:var(--mut)}dd{margin:0;word-break:break-word}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.empty{color:var(--mut);text-align:center;padding:24px 0}
+</style>
+</head>
+<body>
+<div id="lock">
+<h1>Consulta del despacho</h1>
+<p>Los datos están cifrados. Introduzca la contraseña para descifrarlos en este dispositivo.</p>
+<input type="password" id="pw" placeholder="Contraseña" autocomplete="current-password" autofocus>
+<button class="p" id="go">Abrir</button>
+<div id="err"></div>
+</div>
+<div id="app" hidden>
+<header><b>Consulta del despacho</b><small id="gen"></small></header>
+<nav id="nav"></nav>
+<main id="main"></main>
+</div>
+<script>
+'use strict';
+var D=null,TAB='plazos',idle=null;
+function $(s){return document.querySelector(s)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function ub(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0)})}
+async function descifrar(o,pass){
+  if(!o||o.v!==1||!o.it||o.it>2000000)throw new Error('formato');
+  var k0=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+  var k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:ub(o.salt),iterations:o.it,hash:'SHA-256'},k0,{name:'AES-GCM',length:256},false,['decrypt']);
+  var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(o.iv)},k,ub(o.ct));
+  return new TextDecoder().decode(pt);
+}
+function hoy(){var d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate(),12)}
+function pd(s){var p=String(s).split('-');return new Date(+p[0],+p[1]-1,+p[2],12)}
+function dd(s){if(!s)return '—';var p=s.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
+function dow(s){return ['dom','lun','mar','mié','jue','vie','sáb'][pd(s).getDay()]}
+function dif(s){return Math.round((pd(s)-hoy())/86400000)}
+function eur(n){return n==null||n===''||isNaN(n)?'—':new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n)}
+function nf(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+function nz(s){return s?esc(s):'—'}
+function dl(pairs){var h='<dl>';pairs.forEach(function(p){if(p[1]!==''&&p[1]!=null)h+='<dt>'+esc(p[0])+'</dt><dd>'+p[1]+'</dd>'});return h+'</dl>'}
+function lock(){D=null;clearTimeout(idle);$('#app').hidden=true;$('#lock').hidden=false;$('#pw').value='';$('#err').textContent='';$('#main').innerHTML=''}
+function touch(){clearTimeout(idle);idle=setTimeout(lock,600000)}
+['click','touchstart','keydown'].forEach(function(e){document.addEventListener(e,function(){if(D)touch()},{passive:true})});
+async function abrir(){
+  var pw=$('#pw').value;if(!pw)return;
+  $('#go').disabled=true;$('#err').textContent='Descifrando…';
+  try{
+    var r=await fetch('datos.enc.json?'+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw new Error('http '+r.status);
+    var o=await r.json(),txt;
+    try{txt=await descifrar(o,pw)}catch(e){$('#err').textContent='Contraseña incorrecta o datos dañados.';$('#go').disabled=false;return}
+    D=JSON.parse(txt);$('#pw').value='';$('#err').textContent='';
+    $('#lock').hidden=true;$('#app').hidden=false;
+    var g=new Date(D.generado);$('#gen').textContent='Datos del '+g.toLocaleDateString('es-ES')+' a las '+g.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+    TAB='plazos';touch();pintar();
+  }catch(e){$('#err').textContent='No se pudieron cargar los datos (¿sin conexión o aún sin publicar?).'}
+  $('#go').disabled=false;
+}
+$('#go').onclick=abrir;$('#pw').onkeydown=function(e){if(e.key==='Enter')abrir()};
+function tabs(){var t=[['plazos','Plazos'],['asuntos','Asuntos'],['costas','Costas']];if(D.honorarios)t.push(['hon','Honorarios']);return t}
+function pintar(){
+  var n=$('#nav');n.innerHTML='';
+  tabs().forEach(function(t){var b=document.createElement('button');b.textContent=t[1];if(t[0]===TAB)b.className='on';b.onclick=function(){TAB=t[0];pintar()};n.appendChild(b)});
+  var m=$('#main');
+  if(TAB==='plazos')vPlazos(m);else if(TAB==='asuntos')vAsuntos(m);else if(TAB==='costas')vCostas(m);else vHon(m);
+}
+function aRef(id){var a=D.asuntos.filter(function(x){return x.id===id})[0];return a?'<span class="mut small">'+esc(a.ref)+' · '+esc(a.titulo)+'</span>':''}
+function plazoCard(p){
+  var d=dif(p.venc),b;
+  if(p.estado==='cumplido')b='<span class="badge gry">cumplido</span>';
+  else if(d<0)b='<span class="badge red">vencido hace '+(-d)+' d</span>';
+  else if(d===0)b='<span class="badge red">hoy</span>';
+  else if(d<=7)b='<span class="badge amb">en '+d+' d</span>';
+  else b='<span class="badge grn">en '+d+' d</span>';
+  return '<div class="card"><div class="row"><b>'+dow(p.venc)+' '+dd(p.venc)+(p.hora?' · '+esc(p.hora):'')+'</b>'+b+'</div><div>'+(p.tipo==='senalamiento'?'<span class="badge gry">señalamiento</span> ':'')+esc(p.descripcion)+'</div>'+aRef(p.asuntoId)+'</div>';
+}
+function vPlazos(m){
+  var lst=D.plazos.filter(function(p){return p.venc}).sort(function(a,b){return a.venc<b.venc?-1:a.venc>b.venc?1:0});
+  var pend=lst.filter(function(p){return p.estado!=='cumplido'});
+  var h='<div class="bar"><label><input type="checkbox" id="cum"> Ver también los cumplidos</label></div><div id="lp"></div>';
+  m.innerHTML=h;
+  function ver(){var l=$('#cum').checked?lst:pend;$('#lp').innerHTML=l.length?l.map(plazoCard).join(''):'<div class="empty">No hay plazos ni señalamientos pendientes.</div>'}
+  $('#cum').onchange=ver;ver();
+}
+function vAsuntos(m){
+  m.innerHTML='<div class="bar"><input type="search" id="q" placeholder="Buscar: cliente, autos, referencia, contrario…"></div><div class="bar"><label><input type="checkbox" id="arc"> Ver archivados</label></div><div id="la"></div>';
+  function ver(){
+    var q=nf($('#q').value).trim(),arc=$('#arc').checked;
+    var l=D.asuntos.filter(function(a){
+      if(a.estado==='archivado'&&!arc)return false;
+      if(!q)return true;
+      return nf([a.ref,a.titulo,a.cliente,a.autos,a.nig,a.contrario,a.organo,a.procurador].join(' ')).indexOf(q)>=0;
+    }).sort(function(a,b){return String(b.ref).localeCompare(String(a.ref))});
+    $('#la').innerHTML=l.length?l.map(asCard).join(''):'<div class="empty">Sin resultados.</div>';
+  }
+  $('#q').oninput=ver;$('#arc').onchange=ver;ver();
+}
+function asCard(a){
+  var pl=D.plazos.filter(function(p){return p.asuntoId===a.id&&p.estado!=='cumplido'}).sort(function(x,y){return x.venc<y.venc?-1:1});
+  var cs=D.costas.filter(function(c){return c.asuntoId===a.id});
+  var h='<details class="card"><summary><div class="row"><h4>'+esc(a.titulo)+'</h4>'+(a.estado==='archivado'?'<span class="badge gry">archivado</span>':'')+'</div><div class="mut small">'+esc(a.ref)+(a.autos?' · Autos '+esc(a.autos):'')+(a.fase?' · '+esc(a.fase):'')+'</div></summary>';
+  h+=dl([['Cliente',nz(a.cliente)],['Materia',esc(a.materia)],['Procedimiento',esc(a.procedimiento)],['Órgano',esc(a.organo)],['NIG',esc(a.nig)],['Procurador',esc(a.procurador)],['Parte contraria',esc(a.contrario)],['Letrado contrario',esc(a.letradoContrario)],['Proc. contrario',esc(a.procuradorContrario)],['Cuantía',a.cuantia!=null&&a.cuantia!==''?eur(a.cuantia):''],['Apertura',a.apertura?dd(a.apertura):''],['Teléfonos',a.telefonos?esc(a.telefonos).replace(/\n/g,'<br>'):''],['Correos',a.emails?esc(a.emails).replace(/\n/g,'<br>'):'']]);
+  if(pl.length)h+='<div style="margin-top:8px">'+pl.map(plazoCard).join('')+'</div>';
+  if(cs.length)h+='<div style="margin-top:6px" class="small"><b>Costas:</b> '+cs.map(function(c){return esc(D.estados[c.estado]||c.estado)+(c.pendiente!=null?' · pendiente '+eur(c.pendiente):'')}).join('; ')+'</div>';
+  return h+'</details>';
+}
+function vCostas(m){
+  var l=D.costas.slice().sort(function(a,b){return String(b.fechaSolicitud||'').localeCompare(String(a.fechaSolicitud||''))});
+  m.innerHTML=l.length?l.map(function(c){
+    var b=c.estado==='cobrada'?'<span class="badge grn">cobrada</span>':'<span class="badge amb">'+esc(D.estados[c.estado]||c.estado)+'</span>';
+    return '<div class="card"><div class="row"><b>'+esc(c.condenado||'—')+'</b>'+b+'</div>'+aRef(c.asuntoId)+dl([['Minuta (sin IVA)',c.minuta!=null?eur(c.minuta):''],['Derechos procurador',c.procurador!=null?eur(c.procurador):''],['Solicitada',c.fechaSolicitud?dd(c.fechaSolicitud):''],['Decreto',c.fechaDecreto?dd(c.fechaDecreto):''],['Firmeza',c.fechaFirmeza?dd(c.fechaFirmeza):''],['Requerimiento',c.fechaRequerimiento?dd(c.fechaRequerimiento):''],['Aprobado',c.aprobado!=null?eur(c.aprobado):''],['Cobrado',c.cobrado!=null?eur(c.cobrado):''],['Pendiente',c.pendiente!=null?'<b>'+eur(c.pendiente)+'</b>':'']])+'</div>';
+  }).join(''):'<div class="empty">No hay tasaciones de costas.</div>';
+}
+function vHon(m){
+  var l=D.honorarios.filter(function(h){return h.hay||h.prov}).sort(function(a,b){return b.pend-a.pend});
+  m.innerHTML=l.length?l.map(function(h){
+    return '<div class="card"><div class="row"><b>'+esc(h.ref)+' · '+esc(h.titulo)+'</b>'+(h.pend>0.005?'<span class="badge amb">pendiente</span>':'<span class="badge grn">al día</span>')+'</div>'+dl([['Minutado',eur(h.minuta)],['Cobrado',eur(h.cob)],['Provisiones',eur(h.prov)],['Pendiente','<b>'+eur(h.pend)+'</b>']])+'</div>';
+  }).join(''):'<div class="empty">Sin honorarios registrados.</div>';
+}
+</script>
+</body>
+</html>
